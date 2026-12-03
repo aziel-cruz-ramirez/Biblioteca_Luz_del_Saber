@@ -28,7 +28,6 @@ const UIKit = {
     el.textContent = msg;
     this.toastTimer = setTimeout(() => el.remove(), 3000);
   },
-  // Portada del libro: Muestra la foto si existe o una alerta visual si falta
   cover(b, mini = false) {
     if (b.foto) {
       return `<div class="cover media-box has-photo"><img src="${b.foto}" alt="Portada de ${DateUtils.esc(b.t)}"></div>`;
@@ -38,12 +37,11 @@ const UIKit = {
         ${mini ? '' : `<b>${DateUtils.esc(b.t)}</b><span>${DateUtils.esc(b.a)}</span><span class="missing-photo-badge">Sin portada</span>`}
       </div>`;
   },
-  // Avatar de usuario: Muestra foto o etiqueta de advertencia
   userAvatar(u) {
     if (u.foto) {
       return `<div class="row" style="gap:8px"><div class="av media-box has-photo"><img src="${u.foto}" alt="${DateUtils.esc(u.name)}"></div><span class="chip ok">Con foto</span></div>`;
     }
-    return `<div class="row" style="gap:8px"><div class="av">${DateUtils.esc(u.name[0])}</div><span class="chip warn">Sin foto</span></div>`;
+    return `<div class="row" style="gap:8px"><div class="av">${DateUtils.esc((u.name || 'U')[0])}</div><span class="chip warn">Sin foto</span></div>`;
   },
   dispChip(b) {
     const n = DataService.getAvailableCount(b);
@@ -57,14 +55,15 @@ const UIKit = {
   }
 };
 
+// Módulo 1: Autenticación sincronizada con CSV
 const AuthModule = {
   render() {
     const I = UIKit.icons;
     const roles = [
-      ['estudiante', 'Estudiante', '2024-0101 · Clave: 1234', I.cap],
-      ['docente', 'Docente', 'D-0042 · Clave: 1234', I.teach],
-      ['bibliotecario', 'Bibliotecario/a', 'B-0007 · Clave: 1234', I.lib],
-      ['administrador', 'Administrador/a', 'A-0001 · Clave: 1234', I.gear]
+      ['estudiante', 'Estudiante', S.user.estudiante?.mat ? `${S.user.estudiante.mat} · ${S.user.estudiante.name}` : 'Cargando CSV...', I.cap],
+      ['docente', 'Docente', S.user.docente?.mat ? `${S.user.docente.mat} · ${S.user.docente.name}` : 'Cargando CSV...', I.teach],
+      ['bibliotecario', 'Bibliotecario/a', S.user.bibliotecario?.mat ? `${S.user.bibliotecario.mat} · ${S.user.bibliotecario.name}` : 'Cargando CSV...', I.lib],
+      ['administrador', 'Administrador/a', S.user.administrador?.mat ? `${S.user.administrador.mat} · ${S.user.administrador.name}` : 'Cargando CSV...', I.gear]
     ];
 
     return `<div class="login">
@@ -85,7 +84,7 @@ const AuthModule = {
         </div>
 
         <div>
-          <span style="font-size:12px;font-weight:700;color:var(--body);display:block;margin-bottom:8px">1. SELECCIÓN RÁPIDA DE PERFIL (DEMO):</span>
+          <span style="font-size:12px;font-weight:700;color:var(--body);display:block;margin-bottom:8px">1. SELECCIÓN RÁPIDA DE PERFIL (CSV):</span>
           <div class="roles">
             ${roles.map(r => `
               <button type="button" class="role ${S.selRole === r[0] ? 'on' : ''}" data-role="${r[0]}">
@@ -97,7 +96,8 @@ const AuthModule = {
 
         <div class="grid g2" style="margin-top:4px">
           <label>Matrícula / ID Usuario
-          <input type="text" id="loginMat" value="${DateUtils.esc(S.user[S.selRole]?.mat || '')}" placeholder="Ej. 2024-0101" required>          
+            <input type="text" id="loginMat" value="${DateUtils.esc(S.user[S.selRole]?.mat || '')}" placeholder="Ej. 2024-0101" required>
+          </label>
           <label>Contraseña
             <input type="password" id="loginPass" value="1234" placeholder="••••" required>
           </label>
@@ -146,26 +146,69 @@ const AuthModule = {
 const InicioModule = {
   render() {
     const u = DataService.getCurrentUser();
+    const record = DataService.getUserRecord(u.mat) || u;
+    const multaActual = Number(record.multa || 0);
     const L = DataService.getMyLoans();
+
     return `
       <section class="hero">
-        <div><p class="eyebrow" style="color:var(--gold)">Inicio</p><h1 style="font-size:30px;margin-top:6px">Hola, ${DateUtils.esc(u.name)}</h1><p>Consulta tus libros asignados y el catálogo disponible.</p></div>
-        <form class="search" id="hs"><input type="search" id="hq" placeholder="Buscar por título o autor..."><button class="btn gold" type="submit">Buscar</button></form>
+        <div>
+          <p class="eyebrow" style="color:var(--gold)">Inicio · ${DateUtils.esc(record.estado || 'Activo')}</p>
+          <h1 style="font-size:30px;margin-top:6px">Hola, ${DateUtils.esc(u.name)}</h1>
+          <p>Consulta tus libros asignados y el catálogo disponible.</p>
+        </div>
+        <form class="search" id="hs">
+          <input type="search" id="hq" placeholder="Buscar por título o autor...">
+          <button class="btn gold" type="submit">Buscar</button>
+        </form>
       </section>
       <div class="grid g3 mt">
         <div class="card kpi"><span class="n">${L.length}</span><span class="l">Préstamos activos</span></div>
         <div class="card kpi"><span class="n">${S.books.length}</span><span class="l">Títulos en catálogo</span></div>
-        <div class="card kpi"><span class="n">RD$0</span><span class="l">Multas pendientes</span></div>
+        <div class="card kpi" style="${multaActual > 0 ? 'border-color:#B3261E' : ''}">
+          <span class="n" style="${multaActual > 0 ? 'color:#B3261E' : ''}">RD$${multaActual}</span>
+          <span class="l">Multas pendientes</span>
+        </div>
       </div>
-      <div class="h mt2"><div><p class="eyebrow">Mis préstamos</p><h2 style="font-size:22px">Libros asignados a tu matrícula (${u.mat})</h2></div></div>
+      <div class="h mt2"><div><p class="eyebrow">Mis préstamos</p><h2 style="font-size:22px">Libros asignados a tu matrícula (${DateUtils.esc(u.mat)})</h2></div></div>
       <div class="grid g2">${L.map(l => {
         const b = DataService.getBookById(l.bookId);
+        if (!b) return '';
         return `<div class="card row" style="flex-wrap:nowrap;gap:16px">
           <div style="width:72px;flex:none">${UIKit.cover(b, true)}</div>
           <div><h3>${DateUtils.esc(b.t)}</h3><p class="muted">Ejemplar: <b>${l.cod}</b> · Vence: ${DateUtils.fmt(l.vence)}</p>${!b.foto ? '<span class="chip warn mt">Libro sin portada asignada</span>' : '<span class="chip ok mt">Portada verificada</span>'}</div>
         </div>`;
       }).join('') || '<p class="muted">No tienes préstamos activos en este momento.</p>'}</div>`;
   },
+
+  bind() {
+    UIKit.bindBooks();
+    const form = document.getElementById('hs');
+    if (form) {
+      form.onsubmit = e => {
+        e.preventDefault();
+        S.q = document.getElementById('hq').value.trim();
+        App.navigate('catalogo');
+      };
+    }
+  }
+};
+
+// Módulo 3: Catálogo y Ficha
+const CatalogoModule = {
+  renderCatalogo() {
+    const filtered = S.books.filter(b => !S.q || b.t.toLowerCase().includes(S.q.toLowerCase()) || b.a.toLowerCase().includes(S.q.toLowerCase()));
+    return `
+      <div class="h">
+        <div><p class="eyebrow">Exploración</p><h2>Catálogo bibliográfico (${filtered.length})</h2></div>
+        <div class="row">
+          <input type="search" id="catSearch" value="${DateUtils.esc(S.q)}" placeholder="Escribe y pulsa Enter..." style="width:240px">
+          ${S.role === 'administrador' ? `<button class="btn sec" id="btnExportBooks">Exportar Libros CSV</button>` : ''}
+        </div>
+      </div>
+      <div class="books">${filtered.map(b => UIKit.bookCard(b)).join('')}</div>`;
+  },
+
   bindCatalogo() {
     UIKit.bindBooks();
     const searchInput = document.getElementById('catSearch');
@@ -182,33 +225,12 @@ const InicioModule = {
     searchInput.onblur = () => aplicarFiltro();
     searchInput.onsearch = () => aplicarFiltro();
 
-    // Solo enlaza el evento si el botón existe (rol administrador)
     const btnExport = document.getElementById('btnExportBooks');
     if (btnExport) {
       btnExport.onclick = () => CsvMediaService.exportCSV('books');
     }
   },
-};
 
-// Módulo 3: Catálogo y Ficha (Con opción de subir portada al libro)
-const CatalogoModule = {
-  renderCatalogo() {
-    const filtered = S.books.filter(b => !S.q || b.t.toLowerCase().includes(S.q.toLowerCase()) || b.a.toLowerCase().includes(S.q.toLowerCase()));
-    return `
-      <div class="h">
-        <div><p class="eyebrow">Exploración</p><h2>Catálogo bibliográfico (${filtered.length})</h2></div>
-        <div class="row">
-          <input type="search" id="catSearch" value="${DateUtils.esc(S.q)}" placeholder="Filtrar libros..." style="width:240px">
-          <button class="btn sec" id="btnExportBooks">Exportar Libros CSV</button>
-        </div>
-      </div>
-      <div class="books">${filtered.map(b => UIKit.bookCard(b)).join('')}</div>`;
-  },
-  bindCatalogo() {
-    UIKit.bindBooks();
-    document.getElementById('catSearch').oninput = e => { S.q = e.target.value; App.render(); };
-    document.getElementById('btnExportBooks').onclick = () => CsvMediaService.exportCSV('books');
-  },
   renderFicha() {
     const b = DataService.getBookById(S.bookId) || S.books[0];
     return `
@@ -232,39 +254,43 @@ const CatalogoModule = {
         </div>
       </div>`;
   },
+
   bindFicha() {
     const b = DataService.getBookById(S.bookId) || S.books[0];
-    document.getElementById('uploadBookPhoto').onchange = e => {
-      if (e.target.files[0]) CsvMediaService.attachPhoto(e.target.files[0], 'books', b.id);
-    };
+    const up = document.getElementById('uploadBookPhoto');
+    if (up) {
+      up.onchange = e => {
+        if (e.target.files[0]) CsvMediaService.attachPhoto(e.target.files[0], 'books', b.id);
+      };
+    }
   }
 };
 
 // Módulo 4: Gestión CSV, Asignación de Préstamos y Fotos (Panel / Admin)
 const GestionModule = {
   render() {
-    
+    const isAdmin = S.role === 'administrador';
     return `
       <div class="h">
         <div><p class="eyebrow">Control Operativo</p><h2>Gestión de Bases de Datos CSV, Préstamos y Fotos</h2></div>
       </div>
 
-      <!-- SECCIÓN 1: IMPORTAR Y EXPORTAR CSV -->
+      <!-- SECCIÓN 1: IMPORTAR Y EXPORTAR CSV (Exportación exclusiva de Administrador) -->
       <div class="grid g2">
         <div class="card">
           <h3>1. Base de Datos de Usuarios (CSV)</h3>
-          <p class="muted">Sube <code>main/usuarios.csv</code> (cargará sin fotos) o exporta el estado actual.</p>
+          <p class="muted">Sube <code>main/usuarios.csv</code>${isAdmin ? ' o exporta el estado actual.' : '.'}</p>
           <div class="row mt">
             <label class="btn sm" style="cursor:pointer">📂 Subir usuarios.csv<input type="file" id="csvUsersIn" accept=".csv" hidden></label>
-            <button class="btn sec sm" id="csvUsersOut">⬇ Exportar usuarios.csv</button>
+            ${isAdmin ? `<button class="btn sec sm" id="csvUsersOut">⬇ Exportar usuarios.csv</button>` : ''}
           </div>
         </div>
         <div class="card">
           <h3>2. Base de Datos de Libros (CSV)</h3>
-          <p class="muted">Sube <code>main/libros.csv</code> (cargará sin portadas) o exporta el inventario.</p>
+          <p class="muted">Sube <code>main/libros.csv</code>${isAdmin ? ' o exporta el inventario.' : '.'}</p>
           <div class="row mt">
             <label class="btn sm" style="cursor:pointer">📂 Subir libros.csv<input type="file" id="csvBooksIn" accept=".csv" hidden></label>
-            <button class="btn sec sm" id="csvBooksOut">⬇ Exportar libros.csv</button>
+            ${isAdmin ? `<button class="btn sec sm" id="csvBooksOut">⬇ Exportar libros.csv</button>` : ''}
           </div>
         </div>
       </div>
@@ -274,7 +300,7 @@ const GestionModule = {
         <h3>3. Asignar Préstamo (Interconexión Usuario ↔ Libro)</h3>
         <form id="loanForm" class="grid g3 mt" style="align-items:end">
           <label>Seleccionar Usuario
-            <select id="loanUser">${S.users.map(u => `<option value="${u.mat}">${u.mat} - ${DateUtils.esc(u.name)} (${u.foto ? 'Con foto' : 'Sin foto'})</option>`).join('')}</select>
+            <select id="loanUser">${S.users.map(u => `<option value="${u.mat}">${u.mat} - ${DateUtils.esc(u.name)} ${Number(u.multa) > 0 ? `(Multa: RD$${u.multa})` : ''}</option>`).join('')}</select>
           </label>
           <label>Seleccionar Libro Disponible
             <select id="loanBook">${S.books.map(b => `<option value="${b.id}">${DateUtils.esc(b.t)} (${DataService.getAvailableCount(b)} disp.)</option>`).join('')}</select>
@@ -293,17 +319,18 @@ const GestionModule = {
         </div>
       </div>
 
-      <!-- SECCIÓN 3: VINCULACIÓN DE FOTOS DE USUARIOS -->
+      <!-- SECCIÓN 3: VINCULACIÓN DE FOTOS Y MULTAS DE USUARIOS -->
       <div class="card mt2">
-        <h3>4. Padrón de Usuarios y Control Visual de Fotografías</h3>
+        <h3>4. Padrón de Usuarios, Multas y Control Visual</h3>
         <div class="tw mt">
-          <table><thead><tr><th>Estado Foto</th><th>Matrícula</th><th>Nombre</th><th>Rol</th><th>Vincular Imagen</th></tr></thead>
+          <table><thead><tr><th>Estado Foto</th><th>Matrícula</th><th>Nombre</th><th>Rol</th><th>Estado / Multa</th><th>Vincular Imagen</th></tr></thead>
           <tbody>${S.users.map(u => `
             <tr>
               <td>${UIKit.userAvatar(u)}</td>
               <td><b>${DateUtils.esc(u.mat)}</b></td>
               <td>${DateUtils.esc(u.name)}</td>
               <td>${DateUtils.esc(u.tipo)}</td>
+              <td><span class="chip ${Number(u.multa) > 0 ? 'warn' : 'ok'}">${DateUtils.esc(u.estado)} ${Number(u.multa) > 0 ? `(RD$${u.multa})` : ''}</span></td>
               <td>
                 <label class="btn sec sm" style="cursor:pointer;display:inline-flex">
                   📷 ${u.foto ? 'Cambiar foto' : 'Subir foto'}
@@ -315,14 +342,17 @@ const GestionModule = {
         </div>
       </div>`;
   },
+
   bind() {
-    // Eventos CSV
     document.getElementById('csvUsersIn').onchange = e => e.target.files[0] && CsvMediaService.importCSV(e.target.files[0], 'users');
     document.getElementById('csvBooksIn').onchange = e => e.target.files[0] && CsvMediaService.importCSV(e.target.files[0], 'books');
-    document.getElementById('csvUsersOut').onclick = () => CsvMediaService.exportCSV('users');
-    document.getElementById('csvBooksOut').onclick = () => CsvMediaService.exportCSV('books');
 
-    // Evento Asignar Préstamo
+    const btnUsersOut = document.getElementById('csvUsersOut');
+    if (btnUsersOut) btnUsersOut.onclick = () => CsvMediaService.exportCSV('users');
+
+    const btnBooksOut = document.getElementById('csvBooksOut');
+    if (btnBooksOut) btnBooksOut.onclick = () => CsvMediaService.exportCSV('books');
+
     document.getElementById('loanForm').onsubmit = e => {
       e.preventDefault();
       const mat = document.getElementById('loanUser').value;
@@ -332,7 +362,6 @@ const GestionModule = {
       if (res.ok) App.render();
     };
 
-    // Evento Devolver Préstamo
     document.querySelectorAll('[data-return]').forEach(btn => {
       btn.onclick = () => {
         DataService.returnLoan(btn.dataset.return);
@@ -341,11 +370,139 @@ const GestionModule = {
       };
     });
 
-    // Evento Subir Foto por Usuario
     document.querySelectorAll('[data-user-photo]').forEach(inp => {
       inp.onchange = e => {
         if (e.target.files[0]) CsvMediaService.attachPhoto(e.target.files[0], 'users', inp.dataset.userPhoto);
       };
     });
+  }
+};
+
+// Módulo 5: Reportes y Analítica (Alimentado desde main/metricas.csv)
+const ReportesModule = {
+  render() {
+    const totalUsuarios = S.users.length;
+    const usuariosActivos = S.users.filter(u => u.estado === 'Activo').length;
+    const totalMultas = S.users.reduce((acc, u) => acc + Number(u.multa || 0), 0);
+    const prestamosActivos = S.loans.length;
+
+    const meses = S.metrics?.meses || [];
+    const atraso = S.metrics?.kpis?.devueltos_atraso ?? '—';
+    const reservas = S.metrics?.kpis?.reservas_atendidas ?? '0';
+    const topLibros = S.metrics?.topLibros || [];
+
+    const hasCsvData = meses.length > 0 || topLibros.length > 0;
+    const mx = meses.length ? Math.max(...meses.map(m => m[1]), 1) : 1;
+    const maxTop = topLibros.length ? Math.max(...topLibros.map(t => t.solicitudes), 1) : 1;
+
+    const W = 560, H = 240;
+    const bw = meses.length ? Math.min(56, Math.floor((W - 40) / meses.length) - 12) : 56;
+    const gap = meses.length ? (W - meses.length * bw) / (meses.length + 1) : 20;
+
+    const bars = meses.map((m, i) => {
+      const h = Math.round((m[1] / mx) * 180);
+      const x = gap + i * (bw + gap);
+      const isPeak = m[1] === mx;
+      return `<rect x="${x}" y="${210 - h}" width="${bw}" height="${h}" rx="8" fill="${isPeak ? '#F2B134' : '#1F6FA3'}"/>`;
+    }).join('');
+
+    return `
+      <div class="h">
+        <div>
+          <p class="eyebrow">Reportes · main/metricas.csv</p>
+          <h1 style="font-size:30px">Uso de la biblioteca</h1>
+          <p>Datos extraídos directamente de los archivos CSV del sistema.</p>
+        </div>
+        ${S.role === 'administrador'
+          ? `<div class="row">
+              <label class="btn sec" style="cursor:pointer">Cargar metricas.csv<input type="file" id="impMetrics" accept=".csv" hidden></label>
+              <button class="btn" id="btnExportReport">Exportar metricas.csv</button>
+            </div>`
+          : ''}
+      </div>
+
+      ${!hasCsvData ? `
+        <div class="card" style="border-left:4px solid var(--gold);margin-bottom:16px">
+          <b>No se han cargado registros desde <code>main/metricas.csv</code>.</b>
+          <p class="muted" style="margin-top:4px;font-size:14px">Verifica que el archivo exista en la carpeta <code>main/</code> o cárgalo manualmente como Administrador.</p>
+        </div>` : ''}
+
+      <div class="grid g4">
+        <div class="card kpi"><span class="n">${prestamosActivos}</span><span class="l">Préstamos activos hoy</span></div>
+        <div class="card kpi"><span class="n">${DateUtils.esc(String(atraso))}</span><span class="l">Devueltos con atraso</span></div>
+        <div class="card kpi"><span class="n">${usuariosActivos} / ${totalUsuarios}</span><span class="l">Usuarios activos</span></div>
+        <div class="card kpi"><span class="n">RD$${totalMultas}</span><span class="l">Multas (${DateUtils.esc(String(reservas))} resv.)</span></div>
+      </div>
+
+      <div class="grid g2 mt" style="align-items:start">
+        <div class="card">
+          <h2 style="font-size:20px">Préstamos por mes</h2>
+          ${meses.length ? `
+            <p class="muted" style="margin:4px 0 0;font-size:14px">Fuente: <code>main/metricas.csv</code> (barra dorada = mes pico).</p>
+            <div style="position:relative;margin-top:14px">
+              <svg viewBox="0 0 ${W} ${H}" width="100%" role="img">
+                <line x1="0" y1="210" x2="${W}" y2="210" stroke="#DDE5EE"/>
+                ${bars}
+              </svg>
+              <div style="display:grid;grid-template-columns:repeat(${meses.length},1fr);text-align:center;font-size:13px;color:var(--body)">
+                ${meses.map(m => `<span><b style="color:var(--ink)">${m[1]}</b><br>${DateUtils.esc(m[0])}</span>`).join('')}
+              </div>
+            </div>` : `<p class="muted" style="margin-top:12px">Sin filas de tipo <code>mes</code> en <code>metricas.csv</code>.</p>`}
+        </div>
+
+        <div class="card">
+          <h2 style="font-size:20px">Libros más solicitados</h2>
+          ${topLibros.length ? `
+            <div style="display:flex;flex-direction:column;gap:14px;margin-top:16px">
+              ${topLibros.map(t => `
+                <div>
+                  <div class="row" style="justify-content:space-between;font-size:14px">
+                    <span>${DateUtils.esc(t.titulo)}</span>
+                    <b>${t.solicitudes}</b>
+                  </div>
+                  <div class="bar mt" style="margin-top:6px">
+                    <i style="width:${Math.round((t.solicitudes / maxTop) * 100)}%"></i>
+                  </div>
+                </div>`).join('')}
+            </div>` : `<p class="muted" style="margin-top:12px">Sin filas de tipo <code>top_libro</code> en <code>metricas.csv</code>.</p>`}
+        </div>
+      </div>`;
+  },
+
+  bind() {
+    const impInput = document.getElementById('impMetrics');
+    if (impInput) {
+      impInput.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          S.metrics = CsvMediaService.parseMetricsCSV(ev.target.result);
+          CsvMediaService.saveState();
+          App.render();
+          UIKit.toast('Datos cargados desde metricas.csv.');
+        };
+        reader.readAsText(file, 'UTF-8');
+      };
+    }
+
+    const btnExp = document.getElementById('btnExportReport');
+    if (btnExp) {
+      btnExp.onclick = () => {
+        if (S.role !== 'administrador') return UIKit.toast('Solo el Administrador puede exportar CSV.');
+        let csv = 'tipo,clave,valor,extra\n';
+        csv += (S.metrics.meses || []).map(m => `mes,${m[0]},${m[1]},${m[2] || ''}`).join('\n');
+        if (S.metrics.meses?.length) csv += '\n';
+        Object.entries(S.metrics.kpis || {}).forEach(([k, v]) => { csv += `kpi,${k},${v},\n`; });
+        csv += (S.metrics.topLibros || []).map(t => `top_libro,"${t.titulo}",${t.solicitudes},${t.bookId || ''}`).join('\n');
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'metricas.csv';
+        link.click();
+        UIKit.toast('Archivo metricas.csv descargado.');
+      };
+    }
   }
 };

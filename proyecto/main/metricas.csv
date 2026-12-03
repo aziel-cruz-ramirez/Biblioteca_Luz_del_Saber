@@ -1,0 +1,14 @@
+tipo,clave,valor,extra
+mes,Jun,142,
+mes,Jul,96,
+mes,Ago,188,
+mes,Sep,231,
+mes,Oct,254,Mes pico
+mes,Nov,219,
+kpi,devueltos_atraso,7.8%,Porcentaje de devoluciones tardías
+kpi,reservas_atendidas,63,Total histórico del semestre
+top_libro,Ingeniería del software,38,1
+top_libro,Análisis y diseño de sistemas,34,2
+top_libro,Metodología de la investigación,29,3
+top_libro,Cálculo de una variable,22,4
+top_libro,Fundamentos de bases de datos,18,5

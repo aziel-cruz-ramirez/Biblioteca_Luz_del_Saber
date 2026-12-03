@@ -39,8 +39,10 @@ const S = {
     {id:1,t:'Sistema conectado a CSV',d:'Bases de datos vinculadas a main/usuarios.csv y main/libros.csv.',nuevo:true}
   ]
 };
-
+// Bloque de métricas y estadísticas
 const DataService = {
+  getBookById: (id) => S.books.find(b => b.id === Number(id)),
+  getAvailableCount: (book) => (book?.ej || []).filter(e => e.estado === 'Disponible').length,
   getCurrentUser: () => S.user[S.role] || { name: 'Invitado', mat: '', tipo: 'Invitado', estado: 'Activo', multa: 0, foto: null },
   getUserRecord: (mat) => S.users.find(u => (u.mat || '').toLowerCase() === String(mat || '').toLowerCase()),
   getMyLoans: () => {
@@ -48,7 +50,7 @@ const DataService = {
     return current?.mat ? S.loans.filter(l => l.user === current.mat) : [];
   },
   getUnreadNotesCount: () => S.notes.filter(n => n.nuevo).length,
-
+  
   // Validar inicio de sesión contra S.users (cargados desde main/usuarios.csv o IndexedDB)
   authenticate(mat, pass) {
     const cleanMat = String(mat).trim();
@@ -89,8 +91,11 @@ const DataService = {
 
     return { ok: false, msg: 'Matrícula o ID no encontrado en usuarios.csv.' };
   },
-
-  // Asignar préstamo interconectado (Usuario <-> Libro)
+metrics: {
+    meses: [],
+    kpis: {},
+    topLibros: []
+  },  // Asignar préstamo interconectado (Usuario <-> Libro)
   createLoan(mat, bookId) {
     const user = this.getUserRecord(mat);
     const book = this.getBookById(bookId);
@@ -204,38 +209,35 @@ const CsvMediaService = {
 
   async loadFromProjectCSVs() {
     try {
-      const [resUsers, resBooks] = await Promise.all([
+      const [resUsers, resBooks, resMetrics] = await Promise.all([
         fetch(CsvMediaService.csvPaths.users),
-        fetch(CsvMediaService.csvPaths.books)
+        fetch(CsvMediaService.csvPaths.books),
+        fetch(CsvMediaService.csvPaths.metrics)
       ]);
 
       if (resUsers.ok) {
-        const textUsers = await resUsers.text();
-        const parsedUsers = CsvMediaService.parseCSVText(textUsers, 'users');
-        if (parsedUsers.length) {
-          S.users = parsedUsers;
-        }
+        const parsedUsers = CsvMediaService.parseCSVText(await resUsers.text(), 'users');
+        if (parsedUsers.length) S.users = parsedUsers;
       }
 
       if (resBooks.ok) {
-        const textBooks = await resBooks.text();
-        const parsedBooks = CsvMediaService.parseCSVText(textBooks, 'books');
-        if (parsedBooks.length) {
-          S.books = parsedBooks;
-        }
+        const parsedBooks = CsvMediaService.parseCSVText(await resBooks.text(), 'books');
+        if (parsedBooks.length) S.books = parsedBooks;
+      }
+
+      if (resMetrics.ok) {
+        S.metrics = CsvMediaService.parseMetricsCSV(await resMetrics.text());
       }
 
       CsvMediaService.syncDemoProfiles();
       await CsvMediaService.saveState();
       App.render();
     } catch (err) {
-      console.warn('No se pudieron leer los CSV por fetch (usa Live Server):', err);
-      CsvMediaService.syncDemoProfiles();
-      App.render();
+      console.warn('Error leyendo archivos CSV desde main/:', err);
     }
   },
 
-  parseCSVText(csvText, targetType) {
+  parseMetricsCSV(csvText) {
     const lines = csvText.trim().split(/\r?\n/);
     if (lines.length < 2) return [];
     const headers = lines[0].split(',').map(h => h.trim());
