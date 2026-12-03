@@ -1,8 +1,8 @@
 
-mat,name,tipo,estado,multa
-2024-0101,Ana Pérez,Estudiante,Activo,0
-2024-0213,José Martínez,Estudiante,Con multa,75
-2023-0877,María Rodríguez,Estudiante,Activo,0
-2024-0150,Pedro Santana,Estudiante,Activo,0
-2019-0330,Laura Jiménez,Egresada,Inactivo,0
-D-0042,Prof. Luis Gómez,Docente,Activo,0
+mat,name,tipo,estado,multa,pass,foto,libros_prestados
+2024-0101,Ana Pérez,Estudiante,Activo,1,ana123,ana.jpg,2
+2024-0213,José Martínez,Estudiante,Con multa,75,jose456,jose.jpg,1
+2023-0877,María Rodríguez,Estudiante,Activo,0,maria789,maria.jpg,3
+2024-0150,Pedro Santana,Estudiante,Activo,0,pedro012,pedro.jpg,1
+2019-0330,Laura Jiménez,Egresada,Inactivo,0,laura345,laura.jpg,0
+D-0042,Prof. Luis Gómez,Docente,Activo,0,luis678,luis.jpg,5

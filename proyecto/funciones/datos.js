@@ -41,11 +41,12 @@ const S = {
 };
 
 const DataService = {
-  getBookById: (id) => S.books.find(b => b.id === Number(id)),
-  getAvailableCount: (book) => book.ej.filter(e => e.estado === 'Disponible').length,
-  getCurrentUser: () => S.user[S.role],
-  getUserRecord: (mat) => S.users.find(u => u.mat === mat),
-  getMyLoans: () => S.loans.filter(l => l.user === DataService.getCurrentUser().mat),
+  getCurrentUser: () => S.user[S.role] || { name: 'Invitado', mat: '', tipo: 'Invitado', estado: 'Activo', multa: 0, foto: null },
+  getUserRecord: (mat) => S.users.find(u => (u.mat || '').toLowerCase() === String(mat || '').toLowerCase()),
+  getMyLoans: () => {
+    const current = DataService.getCurrentUser();
+    return current?.mat ? S.loans.filter(l => l.user === current.mat) : [];
+  },
   getUnreadNotesCount: () => S.notes.filter(n => n.nuevo).length,
 
   // Validar inicio de sesión contra S.users (cargados desde main/usuarios.csv o IndexedDB)
@@ -53,7 +54,7 @@ const DataService = {
     const cleanMat = String(mat).trim();
     const cleanPass = String(pass).trim();
 
-    const foundUser = S.users.find(u => u.mat.toLowerCase() === cleanMat.toLowerCase());
+    const foundUser = S.users.find(u => (u.mat || '').toLowerCase() === cleanMat.toLowerCase());
     if (foundUser) {
       const validPass = foundUser.pass || '1234';
       if (cleanPass !== validPass) {
@@ -71,6 +72,8 @@ const DataService = {
         name: foundUser.name,
         mat: foundUser.mat,
         tipo: foundUser.tipo,
+        estado: foundUser.estado || 'Activo',
+        multa: Number(foundUser.multa || 0),
         foto: foundUser.foto || null
       };
       S.role = roleKey;
@@ -78,7 +81,7 @@ const DataService = {
     }
 
     // Cuentas staff si no están incluidas en usuarios.csv
-    const staffEntry = Object.entries(S.user).find(([_, u]) => u.mat.toLowerCase() === cleanMat.toLowerCase());
+    const staffEntry = Object.entries(S.user).find(([_, u]) => (u?.mat || '').toLowerCase() === cleanMat.toLowerCase());
     if (staffEntry && (cleanPass === '1234' || cleanPass === 'admin')) {
       S.role = staffEntry[0];
       return { ok: true, role: staffEntry[0], user: staffEntry[1] };
@@ -277,6 +280,7 @@ const CsvMediaService = {
         };
       }
     });
+
   },
 
   importCSV(file, targetType) {
@@ -389,5 +393,6 @@ const CsvMediaService = {
     link.download = targetType === 'users' ? 'usuarios.csv' : 'libros.csv';
     link.click();
     UIKit.toast(`Archivo ${targetType === 'users' ? 'usuarios.csv' : 'libros.csv'} descargado.`);
-  }
+  },
+ 
 };
