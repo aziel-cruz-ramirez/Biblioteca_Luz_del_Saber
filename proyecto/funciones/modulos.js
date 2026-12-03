@@ -57,36 +57,87 @@ const UIKit = {
   }
 };
 
-// Módulo 1: Login y selección de perfil
 const AuthModule = {
   render() {
     const I = UIKit.icons;
     const roles = [
-      ['estudiante','Estudiante','Buscar y consultar préstamos',I.cap],
-      ['docente','Docente','Préstamos extendidos',I.teach],
-      ['bibliotecario','Bibliotecario/a','Asignar préstamos y subir fotos',I.lib],
-      ['administrador','Administrador/a','Importar/Exportar CSV y usuarios',I.gear]
+      ['estudiante', 'Estudiante', '2024-0101 · Clave: 1234', I.cap],
+      ['docente', 'Docente', 'D-0042 · Clave: 1234', I.teach],
+      ['bibliotecario', 'Bibliotecario/a', 'B-0007 · Clave: 1234', I.lib],
+      ['administrador', 'Administrador/a', 'A-0001 · Clave: 1234', I.gear]
     ];
+
     return `<div class="login">
       <div class="lside">
-        <div class="brand"><div class="logo">${I.book}</div><div>Biblioteca Luz del Saber<small>Universidad Adventista Dominicana</small></div></div>
-        <h1>Gestión bibliográfica con carga CSV y control visual.</h1>
-        <p>Sube tus listas de usuarios y libros en formato CSV, opera sin necesidad de servidor y vincula fotografías opcionales en tiempo real.</p>
+        <div class="brand"><div class="logo">${I.book}</div><div>Biblioteca Luz del Saber<small>Universidad Adventista Dominicana · UNAD</small></div></div>
+        <h1>Sistema de Gestión Bibliográfica</h1>
+        <p>Inicia sesión con cualquier matrícula cargada en tu base de datos CSV o usa un perfil de demostración rápida.</p>
+        <div class="card" style="background:rgba(255,255,255,0.06);border-color:rgba(255,255,255,0.15);color:#E2ECF5;margin-top:8px">
+          <b style="color:var(--gold);display:block;margin-bottom:4px">💡 Usuarios cargados desde CSV (${S.users.length}):</b>
+          <small style="color:#BFD3E6">${S.users.slice(0, 4).map(u => `${u.mat} (${u.name})`).join(' · ')}${S.users.length > 4 ? '...' : ''}</small>
+        </div>
       </div>
+
       <form class="lform" id="lform" autocomplete="off">
-        <div><p class="eyebrow">Acceso Demo</p><h2 style="font-size:30px;margin-top:6px">Iniciar sesión</h2><p class="muted" style="margin:6px 0 0">Selecciona un perfil para probar el sistema.</p></div>
-        <div class="roles">${roles.map(r => `<button type="button" class="role ${S.selRole===r[0]?'on':''}" data-role="${r[0]}"><span style="color:var(--skyd)">${r[3]}</span><span><b>${r[1]}</b><small>${r[2]}</small></span></button>`).join('')}</div>
-        <button class="btn" type="submit" style="padding:14px;justify-content:center">Entrar como ${DateUtils.esc(S.user[S.selRole].tipo)}</button>
-      </form></div>`;
+        <div>
+          <p class="eyebrow">Control de Acceso</p>
+          <h2 style="font-size:28px;margin-top:4px">Iniciar sesión</h2>
+        </div>
+
+        <div>
+          <span style="font-size:12px;font-weight:700;color:var(--body);display:block;margin-bottom:8px">1. SELECCIÓN RÁPIDA DE PERFIL (DEMO):</span>
+          <div class="roles">
+            ${roles.map(r => `
+              <button type="button" class="role ${S.selRole === r[0] ? 'on' : ''}" data-role="${r[0]}">
+                <span style="color:var(--skyd)">${r[3]}</span>
+                <span><b>${r[1]}</b><small>${r[2]}</small></span>
+              </button>`).join('')}
+          </div>
+        </div>
+
+        <div class="grid g2" style="margin-top:4px">
+          <label>Matrícula / ID Usuario
+          <input type="text" id="loginMat" value="${DateUtils.esc(S.user[S.selRole]?.mat || '')}" placeholder="Ej. 2024-0101" required>          
+          <label>Contraseña
+            <input type="password" id="loginPass" value="1234" placeholder="••••" required>
+          </label>
+        </div>
+
+        <button class="btn" type="submit" style="padding:14px;justify-content:center;font-size:16px">
+          Ingresar al Sistema
+        </button>
+      </form>
+    </div>`;
   },
+
   bind() {
-    document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { S.selRole = b.dataset.role; App.render(); });
+    document.querySelectorAll('[data-role]').forEach(b => {
+      b.onclick = () => {
+        S.selRole = b.dataset.role;
+        App.render();
+      };
+    });
+
     document.getElementById('lform').onsubmit = e => {
       e.preventDefault();
-      S.role = S.selRole;
-      const homeView = { estudiante: 'inicio', docente: 'inicio', bibliotecario: 'panel', administrador: 'admin' }[S.role];
+      const mat = document.getElementById('loginMat').value;
+      const pass = document.getElementById('loginPass').value;
+
+      const auth = DataService.authenticate(mat, pass);
+      if (!auth.ok) {
+        UIKit.toast(auth.msg);
+        return;
+      }
+
+      const homeView = {
+        estudiante: 'inicio',
+        docente: 'inicio',
+        bibliotecario: 'panel',
+        administrador: 'admin'
+      }[auth.role];
+
       App.navigate(homeView);
-      UIKit.toast('Bienvenido/a, ' + DataService.getCurrentUser().name);
+      UIKit.toast(`Bienvenido/a, ${auth.user.name} (${auth.user.tipo})`);
     };
   }
 };
@@ -115,12 +166,28 @@ const InicioModule = {
         </div>`;
       }).join('') || '<p class="muted">No tienes préstamos activos en este momento.</p>'}</div>`;
   },
-  bind() {
-    document.getElementById('hs').onsubmit = e => {
-      e.preventDefault();
-      App.navigate('catalogo', { q: document.getElementById('hq').value });
+  bindCatalogo() {
+    UIKit.bindBooks();
+    const searchInput = document.getElementById('catSearch');
+
+    const aplicarFiltro = () => {
+      const nuevoTexto = searchInput.value.trim();
+      if (S.q !== nuevoTexto) {
+        S.q = nuevoTexto;
+        App.render();
+      }
     };
-  }
+
+    searchInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); aplicarFiltro(); } };
+    searchInput.onblur = () => aplicarFiltro();
+    searchInput.onsearch = () => aplicarFiltro();
+
+    // Solo enlaza el evento si el botón existe (rol administrador)
+    const btnExport = document.getElementById('btnExportBooks');
+    if (btnExport) {
+      btnExport.onclick = () => CsvMediaService.exportCSV('books');
+    }
+  },
 };
 
 // Módulo 3: Catálogo y Ficha (Con opción de subir portada al libro)
@@ -176,6 +243,7 @@ const CatalogoModule = {
 // Módulo 4: Gestión CSV, Asignación de Préstamos y Fotos (Panel / Admin)
 const GestionModule = {
   render() {
+    
     return `
       <div class="h">
         <div><p class="eyebrow">Control Operativo</p><h2>Gestión de Bases de Datos CSV, Préstamos y Fotos</h2></div>
