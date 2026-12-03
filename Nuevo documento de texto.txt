@@ -1,0 +1,517 @@
+documentacion proyecto inicial a la demo
+AVISO ESTE MATERIA FUE CLASIFICADO CON LA AYUDA DE LA INTELIGENCIA ARTIFIAL 
+1. Diccionario de Entidades y Estado Global (S)
+El objeto S centraliza la sesión activa, las reglas de negocio y las colecciones de datos en memoria.
+Entidad / Propiedad	Tipo de Dato	Descripción Funcional	Estructura Interna / Valores Permitidos
+S.role	String | null	Perfil activo en la sesión actual.	'estudiante', 'docente', 'bibliotecario', 'administrador'
+S.view	String	Pantalla o vista activa en el enrutador SPA.	'login', 'inicio', 'catalogo', 'ficha', 'cuenta', 'panel', 'admin', 'reportes'
+S.bookId	Number | null	Identificador del libro seleccionado para consulta.	Llave foránea hacia S.books[].id
+S.q / S.cat / S.disp	String / Boolean	Estado de los filtros del buscador bibliográfico.	q: texto buscado, cat: categoría seleccionada, disp: solo disponibles
+S.user	Object (Mapa)	Credenciales de demostración agrupadas por rol.	{ [rol]: { name: String, mat: String, tipo: String } }
+S.params	Object	Parámetros y políticas institucionales de préstamo.	estudiante: {dias, max, renov}, docente: {dias, max, renov}, multa (RD$/día), avisoDias, retiroDias
+S.books[]	Array<Object>	Catálogo maestro de obras bibliográficas.	id (PK), t (título), a (autor), y (año), cat (categoría), isbn, desc, c (colores portada), ej[]: {cod, ubic, estado}, cola[]
+S.loans[]	Array<Object>	Registro de préstamos vigentes en circulación.	id (PK), bookId (FK), cod (código ejemplar), user (FK matrícula), desde (Date), vence (Date), renov (Number)
+S.resv[]	Array<Object>	Solicitudes de reserva en cola de espera.	{ id, bookId, user, fecha, estado }
+S.history[]	Array<Object>	Historial de préstamos finalizados del usuario.	{ t: String, desde: Date, hasta: Date, estado: String }
+S.users[]	Array<Object>	Padrón general de usuarios de la biblioteca.	mat (PK matrícula), name, tipo, estado ('Activo', 'Con multa', 'Inactivo'), multa (Number)
+S.moves[]	Array<Object>	Bitácora operativa de movimientos del día.	{ h: String, tipo: String, lib: String, user: String, por: String }
+S.notes[]	Array<Object>	Alertas y notificaciones del usuario activo.	{ id: Number, t: String, d: String, nuevo: Boolean }
+2. Diccionario de Funciones y Métodos (Por Bloque Arquitectónico)
+Detalle de las funciones abreviadas o en inglés utilizadas en la arquitectura de 6 bloques, su equivalencia descriptiva y su rol dentro del sistema.
+Bloque 4: Capa de Datos y Utilidades (DateUtils y DataService)
+Nombre Técnico	Nombre Descriptivo	Parámetros	Retorno	Función en el Sistema
+DateUtils.addD(d, n)	sumarDias(fecha, dias)	d: Date, n: Number	Date	Calcula fechas de vencimiento o historial sumando/restando n días a una fecha base sin mutar la original.
+DateUtils.fmt(d)	formatearFecha(fecha)	d: Date	String	Convierte objetos de fecha internos a texto legible en formato local (es-DO, ej: "3 dic 2026").
+DateUtils.dias(d)	calcularDiasRestantes(fecha)	d: Date	Number	Calcula la diferencia en días entre una fecha límite y HOY (positivo = días restantes; negativo = días de atraso).
+DateUtils.esc(s)	sanitizarHTML(texto)	s: String	String	Seguridad (Anti-XSS): Escapa caracteres especiales (&, <, >, ") antes de inyectar datos en el DOM mediante innerHTML.
+DataService.getBookById(id)	obtenerLibroPorId(id)	id: Number	Object | undefined	Busca y devuelve el objeto completo de un libro en S.books (reemplaza a la función abreviada original nb).
+DataService.getAvailableCount(b)	contarEjemplaresLibres(libro)	b: Object	Number	Filtra el arreglo b.ej y cuenta cuántas copias físicas tienen estado === 'Disponible' (reemplaza a libres).
+Bloque 5: Componentes Visuales y Módulos de Negocio (UIKit y Módulos)
+Nombre Técnico	Nombre Descriptivo	Parámetros	Retorno	Función en el Sistema
+UIKit.cover(b, big, mini)	generarPortadaVisual(...)	b: Object, big: Boolean, mini: Boolean	String (HTML)	Construye dinámicamente la carátula gráfica del libro usando su paleta b.c. Si mini es verdadero, omite el texto para vistas compactas.
+UIKit.dispChip(b)	etiquetaDisponibilidad(libro)	b: Object	String (HTML)	Evalúa getAvailableCount(b) y genera un indicador visual verde (disponibles) o amarillo (todos prestados).
+UIKit.bindBooks()	conectarClicsLibros()	Ninguno	void	Recorre todas las tarjetas [data-book] renderizadas y les asigna el evento para navegar a su ficha técnica (ficha).
+UIKit.toast(msg)	mostrarNotificacionFlotante(msg)	msg: String	void	Muestra un mensaje temporal de confirmación en la parte inferior de la pantalla y lo elimina automáticamente a los 2.8 segundos.
+AuthModule.bind()	conectarEventosLogin()	Ninguno	void	Activa la selección interactiva de perfiles (Estudiante, Docente, Bibliotecario, Admin) y procesa el envío del formulario de acceso.
+InicioModule.bind()	conectarEventosInicio()	Ninguno	void	Enlaza la barra de búsqueda rápida del dashboard, los enlaces hacia Mi cuenta y las tarjetas de libros recomendados.
+Bloque 6: Enrutador y Controlador Principal (App)
+Nombre Técnico	Nombre Descriptivo	Parámetros	Retorno	Función en el Sistema
+App.navigate(viewName, extra)	navegarAVista(vista, estado)	viewName: String, extra: Object	void	Equivale a la función original go(). Actualiza propiedades en S (ej. filtros o bookId), cambia la vista activa y dispara App.render().
+App.render()	renderizarInterfaz()	Ninguno	void	Orquesta el dibujado de toda la aplicación: selecciona la plantilla desde viewMap, inyecta el HTML en #app y ejecuta el enlazador correspondiente desde binderMap.
+App.init()	iniciarAplicacion()	Ninguno	void	Punto de entrada ejecutado al cargar el DOM (DOMContentLoaded); inicializa controles globales y lanza el primer renderizado.
+3. Diagrama de Flujo de Datos (Relación Entidad ↔ Función)
+Para visualizar cómo interactúan ambos diccionarios durante la ejecución:
+	Entrada de usuario: El usuario interactúa con un elemento HTML generado por render() (ej. clic en una tarjeta de libro).
+	Captura de evento (bind()): UIKit.bindBooks() captura el data-book y llama a App.navigate('ficha', { bookId }).
+	Mutación de estado (S): App.navigate() actualiza S.bookId y S.view = 'ficha'.
+	Consulta y transformación (DataService + DateUtils): CatalogoModule.renderFicha() consulta DataService.getBookById(S.bookId), formatea fechas con DateUtils.fmt() y limpia textos con DateUtils.esc().
+	Actualización de vista (App.render): El nuevo HTML se inyecta en #app y se vuelven a enlazar los eventos activos.
+
+prototipo
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prototipo — Biblioteca Luz del Saber · Grupo #2 UNAD</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    /* =========================================================
+       BLOQUE 1: DESIGN TOKENS Y ESTILOS BASE (Futuro: main.css)
+       ========================================================= */
+    :root {
+      --night:#0F1B2D; --navy:#16263D; --navy2:#1E3350; --sky:#3FA7D6; --skyd:#1F6FA3;
+      --gold:#F2B134; --paper:#F4F7FB; --card:#FFFFFF; --ink:#14213D; --body:#46566A;
+      --line:#DDE5EE; --ok:#1E7F4F; --okbg:#E3F4EA; --warn:#9A5B00; --warnbg:#FDF1DA;
+      --bad:#B3261E; --badbg:#FBE5E3; --r:16px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,Arial,sans-serif;font-size:16px;line-height:1.45}
+    h1,h2,h3{font-family:Manrope,Arial,sans-serif;margin:0;line-height:1.15}
+    button,input,select{font:inherit}
+    button{cursor:pointer}
+    a{color:var(--skyd)}
+    .proto{background:var(--gold);color:var(--ink);font-size:13px;font-weight:600;text-align:center;padding:6px 12px}
+    .proto button{background:none;border:none;text-decoration:underline;font-weight:700;color:var(--ink);padding:0 4px}
+    /* Barra superior y navegación */
+    .top{background:var(--night);color:#fff;display:flex;align-items:center;gap:16px;padding:12px 24px;position:sticky;top:0;z-index:20}
+    .brand{display:flex;align-items:center;gap:10px;font-family:Manrope,Arial,sans-serif;font-weight:800;font-size:18px}
+    .brand small{display:block;font-family:Inter;font-weight:500;font-size:12px;color:#9FB6CC}
+    .logo{width:36px;height:36px;border-radius:10px;background:var(--sky);display:grid;place-items:center}
+    .nav{display:flex;gap:4px;margin-left:12px;flex-wrap:wrap}
+    .nav button{background:none;border:none;color:#C9D8E6;padding:8px 14px;border-radius:999px;font-weight:600}
+    .nav button.on{background:var(--navy2);color:#fff}
+    .sp{flex:1}
+    .bell{position:relative;background:var(--navy2);border:none;color:#fff;width:40px;height:40px;border-radius:12px;display:grid;place-items:center}
+    .bell b{position:absolute;top:-4px;right:-4px;background:var(--gold);color:var(--ink);font-size:11px;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center}
+    .who{display:flex;align-items:center;gap:10px;font-size:14px}
+    .av{width:36px;height:36px;border-radius:50%;background:var(--gold);color:var(--ink);display:grid;place-items:center;font-weight:700}
+    .out{background:none;border:1px solid #33506F;color:#C9D8E6;border-radius:10px;padding:6px 10px;font-size:13px}
+    main{max-width:1180px;margin:0 auto;padding:28px 24px 100px}
+    .bnav{display:none}
+    /* Componentes comunes, tarjetas, botones, chips, tablas */
+    .h{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+    .h p{margin:4px 0 0;color:var(--body)}
+    .eyebrow{font-size:12px;font-weight:700;letter-spacing:1.5px;color:var(--skyd);text-transform:uppercase}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+    .grid{display:grid;gap:16px}
+    .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .btn{border:none;border-radius:12px;padding:11px 18px;font-weight:700;background:var(--skyd);color:#fff}
+    .btn:hover{filter:brightness(1.08)}
+    .btn.sec{background:#E8EFF7;color:var(--ink)}
+    .btn.gold{background:var(--gold);color:var(--ink)}
+    .btn.ghost{background:none;color:var(--skyd);padding:8px 10px}
+    .btn.danger{background:var(--badbg);color:var(--bad)}
+    .btn:disabled{opacity:.45;cursor:not-allowed}
+    .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+    .chip.ok{background:var(--okbg);color:var(--ok)}
+    .chip.warn{background:var(--warnbg);color:var(--warn)}
+    .chip.bad{background:var(--badbg);color:var(--bad)}
+    .chip.info{background:#E3EFFA;color:var(--skyd)}
+    .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+    .kpi{display:flex;flex-direction:column;gap:4px}
+    .kpi .n{font-family:Manrope,Arial,sans-serif;font-size:34px;font-weight:800;color:var(--skyd);font-variant-numeric:tabular-nums}
+    .kpi .l{color:var(--body);font-size:14px}
+    input[type=text],input[type=search],input[type=password],input[type=number],select{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:#fff;color:var(--ink)}
+    input:focus,select:focus,button:focus-visible{outline:3px solid #9CD3EE;outline-offset:1px}
+    label{font-size:13px;font-weight:600;color:var(--body);display:flex;flex-direction:column;gap:6px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th{text-align:left;color:var(--body);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+    td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+    tr:last-child td{border-bottom:none}
+    .tw{overflow-x:auto}
+    .muted{color:var(--body)}
+    .mt{margin-top:16px}.mt2{margin-top:28px}
+    .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    /* Portadas y catálogo */
+    .cover{aspect-ratio:2/3;border-radius:10px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;box-shadow:inset 6px 0 0 rgba(0,0,0,.18),0 6px 16px rgba(15,27,45,.15);overflow:hidden}
+    .cover b{font-family:Manrope,Arial,sans-serif;font-size:15px;line-height:1.15}
+    .cover span{font-size:11px;opacity:.85}
+    .books{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px}
+    .book{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:10px;text-align:left;color:var(--ink)}
+    .book:hover{border-color:var(--sky);box-shadow:0 6px 18px rgba(31,111,163,.12)}
+    .book h3{font-size:15px}
+    .book p{margin:0;font-size:13px;color:var(--body)}
+    /* Login */
+    .login{min-height:calc(100vh - 34px);display:grid;grid-template-columns:1.1fr 1fr;background:var(--night)}
+    .lside{padding:56px;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:24px}
+    .lside h1{font-size:46px}
+    .lside p{color:#BFD3E6;font-size:18px;max-width:520px;margin:0}
+    .lform{background:var(--paper);padding:56px;display:flex;flex-direction:column;justify-content:center;gap:18px}
+    .roles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    .role{border:2px solid var(--line);background:#fff;border-radius:14px;padding:14px;text-align:left;display:flex;gap:12px;align-items:center;color:var(--ink)}
+    .role.on{border-color:var(--skyd);background:#EEF6FC}
+    .role svg{flex:none}
+    .role b{display:block}
+    .role small{color:var(--body)}
+    /* Modales, Drawer, Toast, Hero, Alertas */
+    .veil{position:fixed;inset:0;background:rgba(15,27,45,.55);display:grid;place-items:center;z-index:50;padding:20px}
+    .modal{background:#fff;border-radius:20px;max-width:520px;width:100%;padding:28px;display:flex;flex-direction:column;gap:16px;max-height:90vh;overflow:auto}
+    .drawer{position:fixed;top:0;right:0;bottom:0;width:380px;max-width:92vw;background:#fff;z-index:60;box-shadow:-10px 0 30px rgba(0,0,0,.15);padding:24px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+    .note{border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;gap:12px}
+    .note.new{border-color:var(--gold);background:#FFF9EC}
+    .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--night);color:#fff;padding:12px 20px;border-radius:12px;z-index:70;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .hero{background:linear-gradient(120deg,var(--night),var(--navy2));color:#fff;border-radius:20px;padding:28px;display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}
+    .hero p{color:#BFD3E6;margin:6px 0 0}
+    .search{display:flex;gap:10px;background:#fff;border-radius:14px;padding:6px;min-width:min(460px,100%)}
+    .search input{border:none}
+    .alert{border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+    .alert.warn{background:var(--warnbg);color:#5A3A00}
+    .alert.bad{background:var(--badbg);color:#6E1712}
+    .alert.ok{background:var(--okbg);color:#0F4D2E}
+    @media (max-width:900px){
+      .nav{display:none}.who span{display:none}
+      .bnav{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);z-index:30;justify-content:space-around;padding:6px 0 10px}
+      .bnav button{background:none;border:none;display:flex;flex-direction:column;align-items:center;font-size:11px;font-weight:600;color:var(--body);gap:2px;padding:4px 6px}
+      .bnav button.on{color:var(--skyd)}
+      .g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .g2{grid-template-columns:1fr}
+      .login{grid-template-columns:1fr}.lside{padding:32px 24px}.lside h1{font-size:32px}.lform{padding:32px 24px}
+      main{padding:20px 16px 100px}
+      .top{padding:10px 16px}
+    }
+    @media (max-width:520px){.g3,.g4{grid-template-columns:1fr 1fr}.books{grid-template-columns:repeat(2,1fr)}.roles{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================
+       BLOQUE 2: SHELL / NAVEGACIÓN GLOBAL (Futuro: layout)
+       ========================================================= -->
+  <div class="proto">
+    Prototipo navegable · Sistema de Gestión de Biblioteca Universitaria · Grupo #2 · UNAD · Datos ficticios 
+    <button id="openGuide">Ver guía de flujos</button>
+  </div>
+
+  <!-- Contenedor raíz SPA: El Router inyecta aquí el Header, Main y BottomNav dinámicamente -->
+  <div id="app"></div>
+
+  <!-- =========================================================
+       BLOQUE 3: VISTAS POR DOMINIO (Futuro: páginas/componentes)
+       ========================================================= -->
+  <template id="tpl-views-registry">
+    <!-- Vista 0: #view-login (Acceso y selección de rol) -->
+    <!-- Vista 1: #view-inicio (Dashboard Estudiante / Docente) -->
+    <!-- Vista 2: #view-catalogo (Buscador y grid de libros) -->
+    <!-- Vista 3: #view-ficha (Detalle de libro y disponibilidad de ejemplares) -->
+    <!-- Vista 4: #view-cuenta (Préstamos activos, renovaciones e historial) -->
+    <!-- Vista 5: #view-panel (Mostrador de circulación - Bibliotecario) -->
+    <!-- Vista 6: #view-admin (Gestión de usuarios y parámetros - Administrador) -->
+    <!-- Vista 7: #view-reportes (Estadísticas e indicadores) -->
+  </template>
+
+  <script>
+    /* =========================================================
+       BLOQUE 4: CAPA DE DATOS Y ESTADO (Futuro: mock-db.js + api.service.js)
+       ========================================================= */
+    const HOY = new Date(); 
+    HOY.setHours(12, 0, 0, 0);
+
+    // Utilidades puras de fecha y seguridad XSS
+    const DateUtils = {
+      addD: (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; },
+      fmt: (d) => d.toLocaleDateString('es-DO', { day: 'numeric', month: 'short', year: 'numeric' }),
+      dias: (d) => Math.round((d - HOY) / 86400000),
+      esc: (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+    };
+
+    const COLORS = [['#1F6FA3','#3FA7D6'],['#0F1B2D','#2A4363'],['#9A5B00','#F2B134'],['#1E7F4F','#4CB782'],['#5B3A8C','#8E6BC6'],['#B3261E','#E06A5F'],['#16263D','#1F6FA3'],['#2E5E4E','#5FA08A']];
+
+    // Estado centralizado (Base de datos en memoria)
+    const S = {
+      role: null, view: 'login', bookId: null, tab: 'prestamos', libTab: 'circ', cat: 'Todas', disp: false, q: '',
+      selRole: 'estudiante',
+      user: {
+        estudiante: { name: 'Ana Pérez', mat: '2024-0101', tipo: 'Estudiante' },
+        docente: { name: 'Prof. Luis Gómez', mat: 'D-0042', tipo: 'Docente' },
+        bibliotecario: { name: 'Rosa Méndez', mat: 'B-0007', tipo: 'Bibliotecaria' },
+        administrador: { name: 'Admin. Sistema', mat: 'A-0001', tipo: 'Administrador' }
+      },
+      params: { estudiante: { dias: 7, max: 3, renov: 1 }, docente: { dias: 15, max: 5, renov: 2 }, multa: 25, avisoDias: 2, retiroDias: 2 },
+      books: [
+        {id:1,t:'Análisis y diseño de sistemas',a:'Kendall y Kendall',y:2011,cat:'Informática',isbn:'978-607-32-0577-1',desc:'Métodos para levantar requisitos, modelar procesos y diseñar sistemas de información.',ej:[['INF-001','Sala A · Estante 3 · Nivel 2','Prestado'],['INF-002','Sala A · Estante 3 · Nivel 2','Disponible'],['INF-003','Sala A · Estante 3 · Nivel 2','Disponible']]},
+        {id:2,t:'Ingeniería del software: un enfoque práctico',a:'Roger S. Pressman',y:2010,cat:'Informática',isbn:'978-607-15-0314-5',desc:'Procesos, modelado, calidad y gestión de proyectos de software.',ej:[['INF-010','Sala A · Estante 4 · Nivel 1','Prestado'],['INF-011','Sala A · Estante 4 · Nivel 1','Prestado']]},
+        {id:3,t:'Fundamentos de bases de datos',a:'Silberschatz, Korth y Sudarshan',y:2014,cat:'Informática',isbn:'978-844-81-5643-5',desc:'Modelo entidad-relación, SQL, normalización y transacciones.',ej:[['INF-020','Sala A · Estante 5 · Nivel 3','Disponible'],['INF-021','Sala A · Estante 5 · Nivel 3','Disponible']]},
+        {id:4,t:'Cálculo de una variable',a:'James Stewart',y:2012,cat:'Matemáticas',isbn:'978-607-48-1786-0',desc:'Límites, derivadas, integrales y sus aplicaciones.',ej:[['MAT-001','Sala B · Estante 1 · Nivel 2','Disponible'],['MAT-002','Sala B · Estante 1 · Nivel 2','Prestado'],['MAT-003','Sala B · Estante 1 · Nivel 2','Disponible']]},
+        {id:5,t:'Biología',a:'Campbell y Reece',y:2007,cat:'Ciencias',isbn:'978-847-90-3998-1',desc:'Texto de referencia de biología general para estudios universitarios.',ej:[['CIE-001','Sala B · Estante 4 · Nivel 1','Disponible']]},
+        {id:6,t:'Contabilidad financiera',a:'Gerardo Guajardo',y:2014,cat:'Administración',isbn:'978-607-15-1124-9',desc:'Estados financieros, registro contable y análisis de cuentas.',ej:[['ADM-001','Sala C · Estante 2 · Nivel 2','Prestado']]},
+        {id:7,t:'Metodología de la investigación',a:'Hernández Sampieri',y:2014,cat:'Investigación',isbn:'978-145-62-2396-0',desc:'Enfoques cuantitativo, cualitativo y mixto para trabajos de grado.',ej:[['INV-001','Sala C · Estante 5 · Nivel 1','Disponible'],['INV-002','Sala C · Estante 5 · Nivel 1','Disponible'],['INV-003','Sala C · Estante 5 · Nivel 1','Prestado']]},
+        {id:8,t:'Psicología del desarrollo',a:'Diane E. Papalia',y:2012,cat:'Educación',isbn:'978-607-15-0723-5',desc:'Desarrollo humano desde la infancia hasta la adultez.',ej:[['EDU-001','Sala B · Estante 6 · Nivel 3','Disponible']]},
+        {id:9,t:'Redes de computadoras',a:'Andrew S. Tanenbaum',y:2012,cat:'Informática',isbn:'978-607-32-0817-8',desc:'Modelos de referencia, protocolos e internet.',ej:[['INF-030','Sala A · Estante 6 · Nivel 1','Disponible'],['INF-031','Sala A · Estante 6 · Nivel 1','Disponible']]},
+        {id:10,t:'Administración de recursos humanos',a:'Idalberto Chiavenato',y:2011,cat:'Administración',isbn:'978-607-15-0581-1',desc:'Gestión del talento humano en las organizaciones.',ej:[['ADM-010','Sala C · Estante 3 · Nivel 1','Disponible'],['ADM-011','Sala C · Estante 3 · Nivel 2','Prestado']]}
+      ].map((b, i) => ({ ...b, c: COLORS[i % COLORS.length], ej: b.ej.map(e => ({ cod: e[0], ubic: e[1], estado: e[2] })), cola: [] })),
+      loans: [
+        {id:1,bookId:2,cod:'INF-010',user:'2024-0101',desde:DateUtils.addD(HOY,-5),vence:DateUtils.addD(HOY,2),renov:0},
+        {id:2,bookId:4,cod:'MAT-002',user:'2024-0101',desde:DateUtils.addD(HOY,-3),vence:DateUtils.addD(HOY,4),renov:0},
+        {id:3,bookId:6,cod:'ADM-001',user:'2024-0213',desde:DateUtils.addD(HOY,-10),vence:DateUtils.addD(HOY,-3),renov:0},
+        {id:4,bookId:1,cod:'INF-001',user:'2023-0877',desde:DateUtils.addD(HOY,-2),vence:DateUtils.addD(HOY,5),renov:0},
+        {id:5,bookId:7,cod:'INV-003',user:'D-0042',desde:DateUtils.addD(HOY,-4),vence:DateUtils.addD(HOY,11),renov:0},
+        {id:6,bookId:10,cod:'ADM-011',user:'2024-0150',desde:DateUtils.addD(HOY,-6),vence:DateUtils.addD(HOY,1),renov:0}
+      ],
+      resv: [],
+      history: [
+        {t:'Fundamentos de bases de datos',desde:DateUtils.addD(HOY,-40),hasta:DateUtils.addD(HOY,-34),estado:'A tiempo'},
+        {t:'Metodología de la investigación',desde:DateUtils.addD(HOY,-28),hasta:DateUtils.addD(HOY,-19),estado:'2 días de atraso · RD$50 pagado'},
+        {t:'Redes de computadoras',desde:DateUtils.addD(HOY,-15),hasta:DateUtils.addD(HOY,-9),estado:'A tiempo'}
+      ],
+      users: [
+        {mat:'2024-0101',name:'Ana Pérez',tipo:'Estudiante',estado:'Activo',multa:0},
+        {mat:'2024-0213',name:'José Martínez',tipo:'Estudiante',estado:'Con multa',multa:75},
+        {mat:'2023-0877',name:'María Rodríguez',tipo:'Estudiante',estado:'Activo',multa:0},
+        {mat:'2024-0150',name:'Pedro Santana',tipo:'Estudiante',estado:'Activo',multa:0},
+        {mat:'2019-0330',name:'Laura Jiménez',tipo:'Egresada',estado:'Inactivo',multa:0},
+        {mat:'D-0042',name:'Prof. Luis Gómez',tipo:'Docente',estado:'Activo',multa:0}
+      ],
+      moves: [
+        {h:'08:15',tipo:'Préstamo',lib:'Ingeniería del software',user:'Ana Pérez',por:'Rosa Méndez'},
+        {h:'09:02',tipo:'Devolución',lib:'Biología',user:'Carla Núñez',por:'Rosa Méndez'},
+        {h:'09:40',tipo:'Renovación',lib:'Cálculo de una variable',user:'Ana Pérez',por:'En línea'},
+        {h:'10:05',tipo:'Préstamo',lib:'Análisis y diseño de sistemas',user:'María Rodríguez',por:'Rosa Méndez'}
+      ],
+      notes: [
+        {id:1,t:'Tu préstamo vence pronto',d:'“Ingeniería del software” vence en 2 días. Puedes renovarlo en Mi cuenta.',nuevo:true},
+        {id:2,t:'Renovación confirmada',d:'“Cálculo de una variable” se renovó correctamente.',nuevo:false}
+      ],
+      seq: 100, recs: []
+    };
+
+    // Capa de acceso a datos (Selectores y mutaciones)
+    const DataService = {
+      getBookById: (id) => S.books.find(b => b.id === id),
+      getAvailableCount: (book) => book.ej.filter(e => e.estado === 'Disponible').length,
+      getCurrentUser: () => S.user[S.role],
+      getUserName: (mat) => (S.users.find(u => u.mat === mat) || {}).name || mat,
+      getMyLoans: () => S.loans.filter(l => l.user === DataService.getCurrentUser().mat),
+      getMyReservations: () => S.resv.filter(r => r.user === DataService.getCurrentUser().mat),
+      getUnreadNotesCount: () => S.notes.filter(n => n.nuevo).length
+    };
+
+    /* =========================================================
+       BLOQUE 5: MÓDULOS DE NEGOCIO Y UI (Futuro: ui.js, auth.js, home.js...)
+       ========================================================= */
+    
+    // Sub-módulo: Componentes Visuales Compartidos (UIKit)
+    const UIKit = {
+      icons: {
+        book:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M8 7h7"/></svg>',
+        home:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+        search:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+        user:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+        desk:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+        chart:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+        bell:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>',
+        cap:'<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></svg>',
+        teach:'<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 20l3-4M17 20l-3-4M8 9h8"/></svg>',
+        lib:'<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4v16M9 4v16M14 5l5 15M3 20h18"/></svg>',
+        gear:'<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
+        clock:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+      },
+      toastTimer: null,
+      toast(msg) {
+        clearTimeout(this.toastTimer);
+        let el = document.querySelector('.toast');
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'toast';
+          el.setAttribute('role', 'status');
+          document.body.append(el);
+        }
+        el.textContent = msg;
+        this.toastTimer = setTimeout(() => el.remove(), 2800);
+      },
+      cover(b, big, mini) {
+        return `<div class="cover" style="background:linear-gradient(160deg,${b.c[0]},${b.c[1]});${big?'width:200px':''}" ${mini?'aria-hidden="true"':''}>${mini?'':`<b>${DateUtils.esc(b.t)}</b><span>${DateUtils.esc(b.a)}</span>`}</div>`;
+      },
+      dispChip(b) {
+        const n = DataService.getAvailableCount(b);
+        return n ? `<span class="chip ok"><span class="dot"></span>${n} disponible${n>1?'s':''}</span>` : `<span class="chip warn"><span class="dot"></span>Todos prestados</span>`;
+      },
+      bookCard(b) {
+        return `<button class="book" data-book="${b.id}">${this.cover(b)}<h3>${DateUtils.esc(b.t)}</h3><p>${DateUtils.esc(b.a)} · ${b.y}</p>${this.dispChip(b)}</button>`;
+      },
+      bindBooks() {
+        document.querySelectorAll('[data-book]').forEach(x => x.onclick = () => App.navigate('ficha', { bookId: +x.dataset.book }));
+      },
+      openNotes() {
+        UIKit.toast('Panel de notificaciones desplegado (' + S.notes.length + ' avisos)');
+      }
+    };
+
+    // Módulo 1: Autenticación y Selección de Perfil
+    const AuthModule = {
+      render() {
+        const I = UIKit.icons;
+        const roles = [
+          ['estudiante','Estudiante','Buscar, reservar y renovar',I.cap],
+          ['docente','Docente','Préstamos y recomendaciones',I.teach],
+          ['bibliotecario','Bibliotecario/a','Préstamos y devoluciones',I.lib],
+          ['administrador','Administrador/a','Usuarios, políticas y reportes',I.gear]
+        ];
+        return `<div class="login">
+          <div class="lside">
+            <div class="brand"><div class="logo">${I.book}</div><div>Biblioteca Luz del Saber<small>Universidad Adventista Dominicana</small></div></div>
+            <h1>Encuentra, reserva y gestiona tus libros desde cualquier lugar.</h1>
+            <p>Consulta la disponibilidad en tiempo real, reserva ejemplares y recibe recordatorios antes del vencimiento.</p>
+            <div class="row" style="gap:10px"><span class="chip info" style="background:#24405F;color:#fff">Catálogo en línea</span><span class="chip info" style="background:#24405F;color:#fff">Reservas</span><span class="chip info" style="background:#24405F;color:#fff">Recordatorios</span></div>
+          </div>
+          <form class="lform" id="lform" autocomplete="off">
+            <div><p class="eyebrow">Acceso</p><h2 style="font-size:30px;margin-top:6px">Iniciar sesión</h2><p class="muted" style="margin:6px 0 0">Elige un perfil para recorrer el prototipo.</p></div>
+            <div class="roles" role="radiogroup" aria-label="Perfil">${roles.map(r => `<button type="button" class="role ${S.selRole===r[0]?'on':''}" data-role="${r[0]}" role="radio" aria-checked="${S.selRole===r[0]}"><span style="color:var(--skyd)">${r[3]}</span><span><b>${r[1]}</b><small>${r[2]}</small></span></button>`).join('')}</div>
+            <label>Matrícula o usuario<input type="text" id="lu" value="${DateUtils.esc(S.user[S.selRole].mat)}"></label>
+            <label>Contraseña (demo: cualquier valor)<input type="password" id="lp" value="demo1234"></label>
+            <button class="btn" type="submit" style="padding:14px">Entrar como ${DateUtils.esc(S.user[S.selRole].tipo.toLowerCase())}</button>
+            <p class="muted" style="font-size:13px;margin:0">En el sistema real el acceso usa las credenciales institucionales (RF-12) y los permisos dependen del rol (RNF-02).</p>
+          </form></div>`;
+      },
+      bind() {
+        document.querySelectorAll('[data-role]').forEach(b => b.onclick = () => { S.selRole = b.dataset.role; App.render(); });
+        document.getElementById('lform').onsubmit = e => {
+          e.preventDefault();
+          S.role = S.selRole;
+          const homeView = { estudiante: 'inicio', docente: 'inicio', bibliotecario: 'panel', administrador: 'admin' }[S.role];
+          App.navigate(homeView);
+          UIKit.toast('Bienvenido/a, ' + DataService.getCurrentUser().name);
+        };
+      }
+    };
+
+    // Módulo 2: Inicio / Dashboard (Estudiante y Docente)
+    const InicioModule = {
+      render() {
+        const u = DataService.getCurrentUser();
+        const L = DataService.getMyLoans();
+        const R = DataService.getMyReservations();
+        const pronto = L.filter(l => DateUtils.dias(l.vence) <= S.params.avisoDias);
+        const recs = [3, 7, 9, 1].map(id => DataService.getBookById(id));
+
+        return `
+          <section class="hero">
+            <div><p class="eyebrow" style="color:var(--gold)">Inicio</p><h1 style="font-size:30px;margin-top:6px">Hola, ${DateUtils.esc(u.name.split(' ').slice(-2,-1)[0] || u.name)}</h1><p>¿Qué libro necesitas hoy?</p></div>
+            <form class="search" id="hs"><input type="search" id="hq" placeholder="Título, autor, ISBN o tema" aria-label="Buscar en el catálogo"><button class="btn gold" type="submit">Buscar</button></form>
+          </section>
+          ${pronto.map(l => `<div class="alert warn mt">${UIKit.icons.clock}<div><b>“${DateUtils.esc(DataService.getBookById(l.bookId).t)}” vence ${DateUtils.dias(l.vence)===0?'hoy':'en '+DateUtils.dias(l.vence)+' día'+(DateUtils.dias(l.vence)>1?'s':'')}</b> (${DateUtils.fmt(l.vence)}). <button class="btn ghost" data-go2="cuenta" style="padding:0 4px">Renovar en Mi cuenta</button></div></div>`).join('')}
+          <div class="grid g3 mt">
+            <div class="card kpi"><span class="n">${L.length}</span><span class="l">Préstamos activos de ${S.params[S.role].max} permitidos</span></div>
+            <div class="card kpi"><span class="n">${R.length}</span><span class="l">Reservas en espera</span></div>
+            <div class="card kpi"><span class="n">RD$0</span><span class="l">Multas pendientes</span></div>
+          </div>
+          <div class="h mt2"><div><p class="eyebrow">Mis préstamos</p><h2 style="font-size:22px">Próximos vencimientos</h2></div><button class="btn sec" data-go2="cuenta">Ver todo</button></div>
+          <div class="grid g2">${L.map(l => {
+            const b = DataService.getBookById(l.bookId), d = DateUtils.dias(l.vence);
+            return `<div class="card row" style="flex-wrap:nowrap;gap:16px"><div style="width:64px;flex:none">${UIKit.cover(b,false,true)}</div><div style="flex:1;min-width:0"><h3 style="font-size:16px">${DateUtils.esc(b.t)}</h3><p class="muted" style="margin:4px 0 8px;font-size:14px">Vence el ${DateUtils.fmt(l.vence)}</p>${d<=S.params.avisoDias?`<span class="chip warn">Vence en ${d} día${d===1?'':'s'}</span>`:`<span class="chip ok">A tiempo · ${d} días</span>`}</div></div>`;
+          }).join('') || '<p class="muted">No tienes préstamos activos.</p>'}</div>
+          <div class="h mt2"><div><p class="eyebrow">Para ti</p><h2 style="font-size:22px">Recomendados para tu carrera</h2></div></div>
+          <div class="books">${recs.map(b => UIKit.bookCard(b)).join('')}</div>`;
+      },
+      bind() {
+        UIKit.bindBooks();
+        document.querySelectorAll('[data-go2]').forEach(b => b.onclick = () => App.navigate(b.dataset.go2));
+        document.getElementById('hs').onsubmit = e => {
+          e.preventDefault();
+          App.navigate('catalogo', { q: document.getElementById('hq').value });
+        };
+      }
+    };
+
+    // Módulo 3: Catálogo y Ficha de Libro (Estructura lista para completar)
+    const CatalogoModule = {
+      renderCatalogo() {
+        const filtered = S.books.filter(b => !S.q || b.t.toLowerCase().includes(S.q.toLowerCase()) || b.a.toLowerCase().includes(S.q.toLowerCase()));
+        return `<div class="h"><div><p class="eyebrow">Exploración</p><h2>Catálogo bibliográfico</h2></div></div>
+                <div class="books">${filtered.map(b => UIKit.bookCard(b)).join('')}</div>`;
+      },
+      bindCatalogo() { UIKit.bindBooks(); },
+      renderFicha() {
+        const b = DataService.getBookById(S.bookId) || S.books[0];
+        return `<div class="card"><h2>${DateUtils.esc(b.t)}</h2><p class="muted">${DateUtils.esc(b.a)} (${b.y}) · ISBN: ${b.isbn}</p><p class="mt">${DateUtils.esc(b.desc)}</p><button class="btn sec mt" data-go="catalogo">Volver al catálogo</button></div>`;
+      },
+      bindFicha() {}
+    };
+
+    // Módulo 4: Circulación, Cuenta, Admin y Reportes (Esqueletos de expansión)
+    const CirculacionModule = {
+      renderCuenta: () => `<div class="card"><h2>Mi Cuenta</h2><p class="muted">Gestión de préstamos activos, renovaciones y reservas.</p></div>`,
+      renderPanel: () => `<div class="card"><h2>Panel de Bibliotecario</h2><p class="muted">Mostrador de préstamos y devoluciones.</p></div>`,
+      renderAdmin: () => `<div class="card"><h2>Administración del Sistema</h2><p class="muted">Gestión de usuarios, roles y parámetros de multa.</p></div>`,
+      renderReportes: () => `<div class="card"><h2>Reportes e Indicadores</h2><p class="muted">Estadísticas de circulación y uso.</p></div>`
+    };
+
+    /* =========================================================
+       BLOQUE 6: ROUTER Y ARRANQUE (Futuro: app.js)
+       ========================================================= */
+    const App = {
+      getNavItems() {
+        const I = UIKit.icons;
+        if (S.role === 'bibliotecario') return [['panel','Panel',I.desk],['catalogo','Catálogo',I.search],['reportes','Reportes',I.chart]];
+        if (S.role === 'administrador') return [['admin','Administración',I.desk],['catalogo','Catálogo',I.search],['reportes','Reportes',I.chart]];
+        return [['inicio','Inicio',I.home],['catalogo','Catálogo',I.search],['cuenta','Mi cuenta',I.user]];
+      },
+      navigate(viewName, extraState = {}) {
+        Object.assign(S, extraState);
+        S.view = viewName;
+        this.render();
+        window.scrollTo(0, 0);
+      },
+      render() {
+        const app = document.getElementById('app');
+        if (S.view === 'login') {
+          app.innerHTML = AuthModule.render();
+          AuthModule.bind();
+          return;
+        }
+
+        const items = this.getNavItems();
+        const u = DataService.getCurrentUser();
+        const nNew = DataService.getUnreadNotesCount();
+
+        // Mapa de vistas disponibles
+        const viewMap = {
+          inicio: () => InicioModule.render(),
+          catalogo: () => CatalogoModule.renderCatalogo(),
+          ficha: () => CatalogoModule.renderFicha(),
+          cuenta: () => CirculacionModule.renderCuenta(),
+          panel: () => CirculacionModule.renderPanel(),
+          admin: () => CirculacionModule.renderAdmin(),
+          reportes: () => CirculacionModule.renderReportes()
+        };
+
+        // Mapa de enlazadores de eventos por vista
+        const binderMap = {
+          inicio: () => InicioModule.bind(),
+          catalogo: () => CatalogoModule.bindCatalogo(),
+          ficha: () => CatalogoModule.bindFicha()
+        };
+
+        app.innerHTML = `
+          <header class="top">
+            <div class="brand"><div class="logo">${UIKit.icons.book}</div><div>Biblioteca Luz del Saber<small>UNAD · Sistema de gestión</small></div></div>
+            <nav class="nav" aria-label="Principal">${items.map(i => `<button data-go="${i[0]}" class="${S.view===i[0]||(S.view==='ficha'&&i[0]==='catalogo')?'on':''}">${i[1]}</button>`).join('')}</nav>
+            <div class="sp"></div>
+            <button class="bell" id="bell" aria-label="Avisos, ${nNew} nuevos">${UIKit.icons.bell}${nNew?`<b>${nNew}</b>`:''}</button>
+            <div class="who"><div class="av">${DateUtils.esc(u.name.replace('Prof. ','').replace('Admin. ','')[0])}</div><span>${DateUtils.esc(u.name)}<br><small style="color:#9FB6CC">${DateUtils.esc(u.tipo)} · ${DateUtils.esc(u.mat)}</small></span></div>
+            <button class="out" id="logout">Salir</button>
+          </header>
+          <main id="main">${(viewMap[S.view] || viewMap.inicio)()}</main>
+          <nav class="bnav" aria-label="Principal móvil">${items.map(i => `<button data-go="${i[0]}" class="${S.view===i[0]?'on':''}">${i[2]}${i[1]}</button>`).join('')}</nav>`;
+
+        // Enlace de eventos globales del Shell
+        app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => this.navigate(b.dataset.go));
+        document.getElementById('logout').onclick = () => this.navigate('login', { role: null });
+        document.getElementById('bell').onclick = () => UIKit.openNotes();
+
+        // Ejecución del binder específico de la vista activa
+        if (binderMap[S.view]) binderMap[S.view]();
+      },
+      init() {
+        document.getElementById('openGuide').onclick = () => UIKit.toast('Guía de flujos: Selecciona un perfil para iniciar.');
+        this.render();
+      }
+    };
+
+    // Punto de entrada de la aplicación
+    document.addEventListener('DOMContentLoaded', () => App.init());
+  </script>
+</body>
+</html>
